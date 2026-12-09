@@ -26,8 +26,8 @@ class AuthRepository @Inject constructor(
                 ?: throw IllegalStateException("Utilizador não encontrado após autenticação.")
             val userDoc = User(
                 id = firebaseUser.uid,
-                name = firebaseUser.displayName ?: email.substringBefore("@"),
-                email = firebaseUser.email
+                name = firebaseUser.displayName ?: email.trim().substringBefore("@"),
+                email = firebaseUser.email?.trim()?.lowercase()
             )
             db.collection("users")
                 .document(firebaseUser.uid)
@@ -49,7 +49,7 @@ class AuthRepository @Inject constructor(
             val userDoc = User(
                 id = firebaseUser.uid,
                 name = cleanName,
-                email = firebaseUser.email
+                email = firebaseUser.email?.trim()?.lowercase()
             )
             db.collection("users")
                 .document(firebaseUser.uid)

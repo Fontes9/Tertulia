@@ -2,9 +2,11 @@ package com.upca.tertulia.ui.home.clubdetail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.upca.tertulia.local.FavoriteBookEntity
 import com.upca.tertulia.models.Book
 import com.upca.tertulia.models.BookClub
 import com.upca.tertulia.repositories.ClubRepository
+import com.upca.tertulia.repositories.FavoriteRepository
 import com.upca.tertulia.repositories.ResultWrapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -13,14 +15,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class ClubDetailViewState(
     val club: BookClub? = null,
     val books: List<Book> = emptyList(),
+    val favoriteIds: Set<String> = emptySet(),
     val isLoading: Boolean = false,
     val error: String? = null,
-    val shareMessage: String? = null
+    val shareMessage: String? = null,
+    val isShareError: Boolean = false
 ) {
     val totalBooks: Int
         get() = books.size
@@ -34,7 +39,8 @@ data class ClubDetailViewState(
 
 @HiltViewModel
 class ClubDetailViewModel @Inject constructor(
-    private val clubRepository: ClubRepository
+    private val clubRepository: ClubRepository,
+    private val favoriteRepository: FavoriteRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ClubDetailViewState())
@@ -48,6 +54,11 @@ class ClubDetailViewModel @Inject constructor(
         currentClubId = clubId
         clubJob?.cancel()
         booksJob?.cancel()
+
+        viewModelScope.launch {
+            val favIds = favoriteRepository.getFavoriteIds()
+            _uiState.value = _uiState.value.copy(favoriteIds = favIds)
+        }
 
         clubJob = clubRepository.fetchClub(clubId).onEach { result ->
             when (result) {
@@ -104,25 +115,55 @@ class ClubDetailViewModel @Inject constructor(
     fun inviteMemberByEmail(email: String) {
         val clubId = currentClubId ?: return
         if (email.isBlank()) {
-            _uiState.value = _uiState.value.copy(shareMessage = "Indique o email do leitor.")
+            _uiState.value = _uiState.value.copy(
+                shareMessage = "Indique o email do leitor.",
+                isShareError = true
+            )
             return
         }
         clubRepository.addOwnerByEmail(clubId, email).onEach { result ->
             when (result) {
                 is ResultWrapper.Loading -> {
-                    _uiState.value = _uiState.value.copy(shareMessage = "A adicionar leitor...")
+                    _uiState.value = _uiState.value.copy(
+                        shareMessage = "A adicionar leitor...",
+                        isShareError = false
+                    )
                 }
                 is ResultWrapper.Success -> {
-                    _uiState.value = _uiState.value.copy(shareMessage = "Leitor adicionado ao clube.")
+                    _uiState.value = _uiState.value.copy(
+                        shareMessage = "Leitor adicionado ao clube com sucesso.",
+                        isShareError = false
+                    )
                 }
                 is ResultWrapper.Error -> {
-                    _uiState.value = _uiState.value.copy(shareMessage = result.message)
+                    _uiState.value = _uiState.value.copy(
+                        shareMessage = result.message ?: "Erro ao convidar leitor.",
+                        isShareError = true
+                    )
                 }
             }
         }.launchIn(viewModelScope)
     }
 
     fun clearShareMessage() {
-        _uiState.value = _uiState.value.copy(shareMessage = null)
+        _uiState.value = _uiState.value.copy(shareMessage = null, isShareError = false)
+    }
+
+    fun toggleFavorite(book: Book) {
+        val bookId = book.id ?: return
+        val clubName = _uiState.value.club?.name ?: "Clube"
+        viewModelScope.launch {
+            favoriteRepository.toggleFavorite(
+                FavoriteBookEntity(
+                    id = bookId,
+                    title = book.title ?: "Livro sem título",
+                    author = book.author ?: "",
+                    pages = book.pages ?: 0,
+                    source = clubName
+                )
+            )
+            val updatedIds = favoriteRepository.getFavoriteIds()
+            _uiState.value = _uiState.value.copy(favoriteIds = updatedIds)
+        }
     }
 }

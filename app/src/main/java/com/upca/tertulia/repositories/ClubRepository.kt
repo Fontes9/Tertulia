@@ -66,14 +66,23 @@ class ClubRepository @Inject constructor(
     fun addOwnerByEmail(clubId: String, email: String): Flow<ResultWrapper<Unit>> = flow {
         try {
             emit(ResultWrapper.Loading())
-            val snapshot = db.collection("users")
-                .whereEqualTo("email", email.trim())
+            val trimmed = email.trim()
+            val normalized = trimmed.lowercase()
+            var snapshot = db.collection("users")
+                .whereEqualTo("email", normalized)
                 .limit(1)
                 .get()
                 .await()
+            if (snapshot.isEmpty && trimmed != normalized) {
+                snapshot = db.collection("users")
+                    .whereEqualTo("email", trimmed)
+                    .limit(1)
+                    .get()
+                    .await()
+            }
             val memberDoc = snapshot.documents.firstOrNull()
             if (memberDoc == null) {
-                emit(ResultWrapper.Error("Nenhum leitor encontrado com esse email."))
+                emit(ResultWrapper.Error("Nenhum leitor encontrado com o email \"$normalized\". O leitor precisa de criar conta na app primeiro."))
                 return@flow
             }
             db.collection("clubs")

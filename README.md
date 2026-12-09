@@ -102,3 +102,16 @@ service cloud.firestore {
 ### Licença
 
 Este projeto está disponível sob a licença **MIT**.
+
+## Persistência Local (Room) e Cache Offline (OkHttp)
+
+Além do backend em **Firebase**, a app integra **Room (SQLite)** e **OkHttp**:
+
+- **Entidades (`local/`)**:
+  - `FavoriteBookEntity` (`favorite_books`): guarda favoritos/bookmarks de livros (de clubes ou da pesquisa Open Library) localmente no dispositivo.
+  - `CachedBookEntity` (`cached_books`): guarda em cache offline os resultados de pesquisa obtidos via **OkHttp** na API pública **Open Library** (`https://openlibrary.org/search.json`).
+- **DAO (`local/BookDao.kt`)**: queries `suspend` (`@Query`, `@Insert`, `@Delete`) executadas em `Dispatchers.IO`.
+- **Database Singleton (`local/TertuliaDatabase.kt`)**: instância única via `companion object` (`@Volatile` + `synchronized`) e injetada como `@Singleton` em `AppModule.kt`.
+- **Ecrãs**:
+  - **Explorar** (`ui/explore/ExploreBooksView.kt`): pesquisa livros com OkHttp e usa Room automaticamente como cache offline quando não há ligação à rede.
+  - **Favoritos** (`ui/favorites/FavoritesView.kt`): lista e permite remover favoritos guardados localmente no Room.

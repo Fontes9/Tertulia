@@ -19,7 +19,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.auth.FirebaseAuth
+import com.upca.tertulia.ui.components.MyBottomBar
 import com.upca.tertulia.ui.components.MyTopBar
+import com.upca.tertulia.ui.explore.ExploreBooksView
+import com.upca.tertulia.ui.favorites.FavoritesView
 import com.upca.tertulia.ui.home.AddClubView
 import com.upca.tertulia.ui.home.ClubView
 import com.upca.tertulia.ui.home.clubdetail.AddBookView
@@ -44,12 +47,26 @@ class MainActivity : ComponentActivity() {
             val navController = rememberNavController()
             var title by remember { mutableStateOf("Tertúlia") }
             var isBaseScreen by remember { mutableStateOf(true) }
+            var showBottomBar by remember { mutableStateOf(false) }
             var topBarActions by remember { mutableStateOf<@Composable () -> Unit>({}) }
 
             val startDestination = if (auth.currentUser?.uid != null) {
                 Screen.Home.route
             } else {
                 Screen.Login.route
+            }
+
+            val logoutAction: @Composable () -> Unit = {
+                TextButton(
+                    onClick = {
+                        auth.signOut()
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                ) {
+                    Text("Sair")
+                }
             }
 
             TertuliaTheme {
@@ -62,6 +79,11 @@ class MainActivity : ComponentActivity() {
                             isBaseScreen = isBaseScreen,
                             actions = topBarActions
                         )
+                    },
+                    bottomBar = {
+                        if (showBottomBar) {
+                            MyBottomBar(navController = navController)
+                        }
                     }
                 ) { innerPadding ->
                     NavHost(
@@ -71,29 +93,35 @@ class MainActivity : ComponentActivity() {
                     ) {
                         composable(route = Screen.Login.route) {
                             isBaseScreen = true
+                            showBottomBar = false
                             title = "Tertúlia"
                             topBarActions = {}
                             LoginView(navController = navController)
                         }
                         composable(route = Screen.Home.route) {
                             isBaseScreen = true
+                            showBottomBar = true
                             title = "Os meus clubes"
-                            topBarActions = {
-                                TextButton(
-                                    onClick = {
-                                        auth.signOut()
-                                        navController.navigate(Screen.Login.route) {
-                                            popUpTo(Screen.Home.route) { inclusive = true }
-                                        }
-                                    }
-                                ) {
-                                    Text("Sair")
-                                }
-                            }
+                            topBarActions = logoutAction
                             ClubView(navController = navController)
+                        }
+                        composable(route = Screen.Explore.route) {
+                            isBaseScreen = true
+                            showBottomBar = true
+                            title = "Explorar livros"
+                            topBarActions = logoutAction
+                            ExploreBooksView()
+                        }
+                        composable(route = Screen.Favorites.route) {
+                            isBaseScreen = true
+                            showBottomBar = true
+                            title = "Favoritos (Room)"
+                            topBarActions = logoutAction
+                            FavoritesView()
                         }
                         composable(route = Screen.AddClub.route) {
                             isBaseScreen = false
+                            showBottomBar = false
                             title = "Novo clube"
                             topBarActions = {}
                             AddClubView(navController = navController)
@@ -101,6 +129,7 @@ class MainActivity : ComponentActivity() {
                         composable(route = Screen.ClubDetail.route) { backStackEntry ->
                             val clubId = backStackEntry.arguments?.getString("clubId") ?: return@composable
                             isBaseScreen = false
+                            showBottomBar = false
                             title = "Leituras"
                             topBarActions = {}
                             ClubDetailView(
@@ -113,6 +142,7 @@ class MainActivity : ComponentActivity() {
                             val rawBookId = backStackEntry.arguments?.getString("bookId")
                             val bookId = if (rawBookId.isNullOrEmpty()) null else rawBookId
                             isBaseScreen = false
+                            showBottomBar = false
                             title = if (bookId == null) "Novo livro" else "Editar livro"
                             topBarActions = {}
                             AddBookView(
@@ -131,6 +161,8 @@ class MainActivity : ComponentActivity() {
 sealed class Screen(val route: String) {
     object Login : Screen("login")
     object Home : Screen("home")
+    object Explore : Screen("explore")
+    object Favorites : Screen("favorites")
     object AddClub : Screen("add_club")
     object ClubDetail : Screen("club_detail/{clubId}")
     object AddBook : Screen("add_book/{clubId}/{bookId}")

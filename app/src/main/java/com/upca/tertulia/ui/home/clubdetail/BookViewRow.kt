@@ -4,8 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +26,8 @@ import com.upca.tertulia.ui.theme.TertuliaTheme
 fun BookViewRow(
     modifier: Modifier = Modifier,
     book: Book,
+    isFavorite: Boolean = false,
+    onFavoriteClick: () -> Unit = {},
     onFinishedChange: (Boolean) -> Unit = {}
 ) {
     val isFinished = book.finished == true
@@ -69,6 +76,17 @@ fun BookViewRow(
                     },
                     maxLines = 1,
                     modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            }
+            IconButton(onClick = onFavoriteClick) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Remover favorito" else "Guardar favorito",
+                    tint = if (isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
             Checkbox(

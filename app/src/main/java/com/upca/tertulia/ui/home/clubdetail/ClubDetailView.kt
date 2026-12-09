@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Share
@@ -36,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -72,6 +74,7 @@ fun ClubDetailView(
         onFinishedChange = { bookId, finished ->
             viewModel.updateBookFinished(bookId, finished)
         },
+        onToggleFavorite = viewModel::toggleFavorite,
         onAddBookClick = {
             navController.navigate(
                 Screen.AddBook.route
@@ -90,6 +93,7 @@ fun ClubDetailViewContent(
     uiState: ClubDetailViewState,
     onBookClick: (String) -> Unit = {},
     onFinishedChange: (String, Boolean) -> Unit = { _, _ -> },
+    onToggleFavorite: (Book) -> Unit = {},
     onAddBookClick: () -> Unit = {},
     onInviteByEmail: (String) -> Unit = {},
     onDismissShareMessage: () -> Unit = {}
@@ -130,17 +134,21 @@ fun ClubDetailViewContent(
                                 )
                             }
                         }
-                        OutlinedButton(onClick = { showInviteDialog = true }) {
+                        OutlinedButton(onClick = {
+                            onDismissShareMessage()
+                            showInviteDialog = true
+                        }) {
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = "Convidar",
                                 modifier = Modifier.padding(end = 6.dp)
                             )
-                            Text("Convidar")
+                            Text("Convidar", maxLines = 1)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
+                    val memberCount = uiState.club?.owners?.size ?: 1
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -151,7 +159,12 @@ fun ClubDetailViewContent(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "Páginas lidas: ${uiState.pagesRead}",
+                            text = "Páginas: ${uiState.pagesRead}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = if (memberCount == 1) "1 leitor" else "$memberCount leitores",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -160,12 +173,29 @@ fun ClubDetailViewContent(
             }
 
             uiState.shareMessage?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (uiState.isShareError) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        }
+                    )
+                ) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.isShareError) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
             }
 
             when {
@@ -223,6 +253,8 @@ fun ClubDetailViewContent(
                                     book.id?.let(onBookClick)
                                 },
                                 book = book,
+                                isFavorite = book.id != null && uiState.favoriteIds.contains(book.id),
+                                onFavoriteClick = { onToggleFavorite(book) },
                                 onFinishedChange = { finished ->
                                     book.id?.let { id ->
                                         onFinishedChange(id, finished)
@@ -262,6 +294,7 @@ fun ClubDetailViewContent(
                         onValueChange = { inviteEmail = it },
                         label = { Text("Email do leitor") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

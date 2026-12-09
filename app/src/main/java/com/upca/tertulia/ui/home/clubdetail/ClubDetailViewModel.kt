@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class ClubDetailViewState(
@@ -55,10 +54,13 @@ class ClubDetailViewModel @Inject constructor(
         clubJob?.cancel()
         booksJob?.cancel()
 
-        viewModelScope.launch {
-            val favIds = favoriteRepository.getFavoriteIds()
-            _uiState.value = _uiState.value.copy(favoriteIds = favIds)
-        }
+        favoriteRepository.fetchFavoriteIds().onEach { result ->
+            if (result is ResultWrapper.Success) {
+                _uiState.value = _uiState.value.copy(
+                    favoriteIds = result.data ?: emptySet()
+                )
+            }
+        }.launchIn(viewModelScope)
 
         clubJob = clubRepository.fetchClub(clubId).onEach { result ->
             when (result) {
@@ -152,18 +154,20 @@ class ClubDetailViewModel @Inject constructor(
     fun toggleFavorite(book: Book) {
         val bookId = book.id ?: return
         val clubName = _uiState.value.club?.name ?: "Clube"
-        viewModelScope.launch {
-            favoriteRepository.toggleFavorite(
-                FavoriteBookEntity(
-                    id = bookId,
-                    title = book.title ?: "Livro sem título",
-                    author = book.author ?: "",
-                    pages = book.pages ?: 0,
-                    source = clubName
-                )
+        favoriteRepository.toggleFavorite(
+            FavoriteBookEntity(
+                id = bookId,
+                title = book.title ?: "Livro sem título",
+                author = book.author ?: "",
+                pages = book.pages ?: 0,
+                source = clubName
             )
-            val updatedIds = favoriteRepository.getFavoriteIds()
-            _uiState.value = _uiState.value.copy(favoriteIds = updatedIds)
-        }
+        ).onEach { result ->
+            if (result is ResultWrapper.Success) {
+                _uiState.value = _uiState.value.copy(
+                    favoriteIds = result.data ?: emptySet()
+                )
+            }
+        }.launchIn(viewModelScope)
     }
 }

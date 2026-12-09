@@ -3,7 +3,9 @@ package com.upca.tertulia.repositories
 import com.upca.tertulia.local.BookDao
 import com.upca.tertulia.local.CachedBookEntity
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -13,22 +15,31 @@ import javax.inject.Inject
 data class ExploreSearchResult(
     val books: List<CachedBookEntity>,
     val isFromCache: Boolean,
-    val errorMessage: String? = null
+    val infoMessage: String? = null
 )
 
 class ExploreBookRepository @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val bookDao: BookDao
 ) {
-    suspend fun getCachedBooks(query: String): List<CachedBookEntity> = withContext(Dispatchers.IO) {
-        val queryKey = query.trim().lowercase()
-        val exact = bookDao.getCachedBooksByQuery(queryKey)
-        if (exact.isNotEmpty()) exact else bookDao.getRecentCachedBooks()
-    }
-
-    suspend fun searchBooks(query: String): ExploreSearchResult = withContext(Dispatchers.IO) {
+    fun searchBooks(query: String): Flow<ResultWrapper<ExploreSearchResult>> = flow {
+        emit(ResultWrapper.Loading())
         val cleanQuery = query.trim().ifEmpty { "portugal" }
         val queryKey = cleanQuery.lowercase()
+
+        val initialCache = bookDao.getCachedBooksByQuery(queryKey).ifEmpty {
+            bookDao.getRecentCachedBooks()
+        }
+        if (initialCache.isNotEmpty()) {
+            emit(
+                ResultWrapper.Success(
+                    ExploreSearchResult(
+                        books = initialCache,
+                        isFromCache = true
+                    )
+                )
+            )
+        }
 
         try {
             val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
@@ -80,9 +91,13 @@ class ExploreBookRepository @Inject constructor(
                     bookDao.insertCachedBooks(remoteBooks)
                 }
 
-                ExploreSearchResult(
-                    books = remoteBooks,
-                    isFromCache = false
+                emit(
+                    ResultWrapper.Success(
+                        ExploreSearchResult(
+                            books = remoteBooks,
+                            isFromCache = false
+                        )
+                    )
                 )
             }
         } catch (e: Exception) {
@@ -90,18 +105,22 @@ class ExploreBookRepository @Inject constructor(
                 bookDao.getRecentCachedBooks()
             }
             if (cached.isNotEmpty()) {
-                ExploreSearchResult(
-                    books = cached,
-                    isFromCache = true,
-                    errorMessage = "Sem ligação à rede — a mostrar cache offline (Room)."
+                emit(
+                    ResultWrapper.Success(
+                        ExploreSearchResult(
+                            books = cached,
+                            isFromCache = true,
+                            infoMessage = "Sem ligação à rede — a mostrar cache offline (Room)."
+                        )
+                    )
                 )
             } else {
-                ExploreSearchResult(
-                    books = emptyList(),
-                    isFromCache = true,
-                    errorMessage = "Sem ligação e sem dados em cache: ${e.localizedMessage ?: "erro de rede"}"
+                emit(
+                    ResultWrapper.Error(
+                        "Sem ligação e sem dados em cache: ${e.localizedMessage ?: "erro de rede"}"
+                    )
                 )
             }
         }
-    }
+    }.flowOn(Dispatchers.IO)
 }

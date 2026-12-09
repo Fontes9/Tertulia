@@ -3,32 +3,57 @@ package com.upca.tertulia.repositories
 import com.upca.tertulia.local.BookDao
 import com.upca.tertulia.local.FavoriteBookEntity
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
 
 class FavoriteRepository @Inject constructor(
     private val bookDao: BookDao
 ) {
-    suspend fun getAllFavorites(): List<FavoriteBookEntity> = withContext(Dispatchers.IO) {
-        bookDao.getAllFavorites()
-    }
-
-    suspend fun getFavoriteIds(): Set<String> = withContext(Dispatchers.IO) {
-        bookDao.getAllFavoriteIds().toSet()
-    }
-
-    suspend fun toggleFavorite(book: FavoriteBookEntity): Boolean = withContext(Dispatchers.IO) {
-        val exists = bookDao.isFavorite(book.id)
-        if (exists) {
-            bookDao.deleteFavoriteById(book.id)
-            false
-        } else {
-            bookDao.insertFavorite(book)
-            true
+    fun fetchFavorites(): Flow<ResultWrapper<List<FavoriteBookEntity>>> = flow {
+        try {
+            emit(ResultWrapper.Loading())
+            val favorites = bookDao.getAllFavorites()
+            emit(ResultWrapper.Success(favorites))
+        } catch (e: Exception) {
+            emit(ResultWrapper.Error(e.localizedMessage ?: "Erro ao carregar favoritos locais."))
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
-    suspend fun removeFavorite(bookId: String) = withContext(Dispatchers.IO) {
-        bookDao.deleteFavoriteById(bookId)
-    }
+    fun fetchFavoriteIds(): Flow<ResultWrapper<Set<String>>> = flow {
+        try {
+            emit(ResultWrapper.Loading())
+            val ids = bookDao.getAllFavoriteIds().toSet()
+            emit(ResultWrapper.Success(ids))
+        } catch (e: Exception) {
+            emit(ResultWrapper.Error(e.localizedMessage ?: "Erro ao ler favoritos locais."))
+        }
+    }.flowOn(Dispatchers.IO)
+
+    fun toggleFavorite(book: FavoriteBookEntity): Flow<ResultWrapper<Set<String>>> = flow {
+        try {
+            emit(ResultWrapper.Loading())
+            if (bookDao.isFavorite(book.id)) {
+                bookDao.deleteFavoriteById(book.id)
+            } else {
+                bookDao.insertFavorite(book)
+            }
+            val updatedIds = bookDao.getAllFavoriteIds().toSet()
+            emit(ResultWrapper.Success(updatedIds))
+        } catch (e: Exception) {
+            emit(ResultWrapper.Error(e.localizedMessage ?: "Erro ao atualizar favorito."))
+        }
+    }.flowOn(Dispatchers.IO)
+
+    fun removeFavorite(bookId: String): Flow<ResultWrapper<List<FavoriteBookEntity>>> = flow {
+        try {
+            emit(ResultWrapper.Loading())
+            bookDao.deleteFavoriteById(bookId)
+            val updatedFavorites = bookDao.getAllFavorites()
+            emit(ResultWrapper.Success(updatedFavorites))
+        } catch (e: Exception) {
+            emit(ResultWrapper.Error(e.localizedMessage ?: "Erro ao remover favorito."))
+        }
+    }.flowOn(Dispatchers.IO)
 }
